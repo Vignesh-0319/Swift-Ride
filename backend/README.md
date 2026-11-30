@@ -1,90 +1,40 @@
-# SwiftRide — MERN Backend
+# SwiftRide API
 
-Express + MongoDB (Mongoose) + JWT + Socket.IO. Mirrors the Flutter taxi-booking
-customer app feature set: phone/OTP auth, profile, ride booking flow, ride
-history, wallet, and support tickets.
+The backend uses Express, MongoDB, and JWT bearer sessions. See the [project README](../README.md) for local setup.
 
-> This backend is **separate** from the Lovable frontend project. Deploy it to
-> Render / Railway / Fly / a VPS, and point the React app's `VITE_API_URL` at it.
+## Phone verification
 
-## Stack
-- **M**ongoDB (Atlas recommended)
-- **E**xpress 4
-- **R**eact (in the parent Lovable project — uses this API)
-- **N**ode 18+
+Use `OTP_PROVIDER=mock` for local development. The API returns a random test code in this mode. Deploy with `NODE_ENV=production`, `OTP_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM` set to your Twilio account credentials and SMS sender number. Production rejects mock delivery. Enter phone numbers with their country code. Codes expire after five minutes and allow up to five verification attempts.
 
-Plus: Mongoose, JWT, bcrypt, Zod validation, Socket.IO for live driver tracking,
-Helmet + rate limiting for hardening.
+## Booking and tracking
 
-## Quick start
+A new ride is requested until an online driver with the matching vehicle tier accepts it. The driver dashboard shows pickups within 10 km of the driver's latest position. Keep the dashboard open and enable location access to share position updates. A rider's ride page polls the API for the ride status and the assigned driver's latest position. The booking estimate and stored fare use the same server rates in INR.
 
-```bash
-cd server
-cp .env.example .env       # fill in MONGO_URI + JWT_SECRET
-npm install
-npm run seed               # optional: sample drivers + fare config
-npm run dev                # http://localhost:4000
-```
+To try a driver account locally, provision a user with `role: "driver"` in your test database. The optional demo seed replaces driver records in the configured database and is intended only for a disposable local database. The sample driver locations start in New York City. Sign in with a driver account and enable location sharing to publish the browser's location.
 
-Health check: `GET /api/health`
+## API
 
-## Deploy (Render example)
+The paths below are the ones used by the frontend. Existing clients can also use the `/api` prefix.
 
-1. Push `/server` to its own GitHub repo (or use a monorepo + root dir setting).
-2. Create a **Web Service** on Render → Node → build `npm install`, start `npm start`.
-3. Add env vars from `.env.example`. Use **MongoDB Atlas** for `MONGO_URI`.
-4. Set `CLIENT_ORIGIN` to your deployed frontend URL.
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/health` | Public | API health |
+| POST | `/auth/request-otp` | Public | Send a verification code |
+| POST | `/auth/verify-otp` | Public | Verify a code and return a user and token |
+| GET | `/auth/me` | Signed in | Restore the current user |
+| GET, PATCH | `/profile` | Signed in | Read or update your profile |
+| POST | `/rides/estimate` | Signed in | Quote distance and fare |
+| POST | `/rides` | Signed in | Create a ride request |
+| GET | `/rides` | Signed in | List your ride requests |
+| GET | `/rides/:id` | Rider or assigned driver | Read ride details and active driver location |
+| PATCH | `/rides/:id/cancel` | Rider | Cancel an eligible ride |
+| POST | `/rides/:id/accept` | Online driver | Accept an available ride |
+| GET | `/drivers/nearby` | Signed in | Find nearby online drivers |
+| GET | `/drivers/rides` | Driver | List nearby pending requests and assigned rides |
+| POST | `/drivers/location` | Driver | Update driver position and availability |
+| PATCH | `/drivers/offline` | Driver | Stop offering rides to this driver |
+| GET | `/wallet` | Signed in | Wallet balance and transactions |
+| POST | `/wallet/topup` | Signed in | Mock top-up |
+| GET, POST | `/support/tickets` | Signed in | List or open support tickets |
 
-## API surface
-
-| Method | Path                       | Auth   | Purpose                          |
-|--------|----------------------------|--------|----------------------------------|
-| POST   | /api/auth/request-otp      | —      | Send OTP to phone                |
-| POST   | /api/auth/verify-otp       | —      | Verify OTP → returns JWT         |
-| GET    | /api/auth/me               | Bearer | Current user                     |
-| GET    | /api/profile               | Bearer | Get profile                      |
-| PATCH  | /api/profile               | Bearer | Update name / email / avatar     |
-| POST   | /api/rides/estimate        | Bearer | Fare + distance estimate         |
-| POST   | /api/rides                 | Bearer | Create ride request              |
-| GET    | /api/rides                 | Bearer | Ride history                     |
-| GET    | /api/rides/:id             | Bearer | Ride detail                      |
-| PATCH  | /api/rides/:id/cancel      | Bearer | Cancel ride                      |
-| GET    | /api/drivers/nearby        | Bearer | Nearby drivers (geo query)       |
-| GET    | /api/wallet                | Bearer | Wallet balance + transactions    |
-| POST   | /api/wallet/topup          | Bearer | Add funds (mock)                 |
-| GET    | /api/support/tickets       | Bearer | List user's tickets              |
-| POST   | /api/support/tickets       | Bearer | Open a support ticket            |
-
-Socket.IO: connect with `auth: { token }` and listen on `ride:<id>` for live
-driver location pings (`{ lat, lng, heading, ts }`).
-
-## Project layout
-```
-server/
-├── src/
-│   ├── index.js              # Express + Socket.IO bootstrap
-│   ├── db.js                 # Mongo connection
-│   ├── env.js                # Env validation
-│   ├── middleware/
-│   │   ├── auth.js           # JWT verify
-│   │   ├── error.js          # Central error handler
-│   │   └── validate.js       # Zod request validator
-│   ├── models/
-│   │   ├── User.js
-│   │   ├── Driver.js
-│   │   ├── Ride.js
-│   │   ├── Wallet.js
-│   │   └── SupportTicket.js
-│   ├── routes/
-│   │   ├── auth.js
-│   │   ├── profile.js
-│   │   ├── rides.js
-│   │   ├── drivers.js
-│   │   ├── wallet.js
-│   │   └── support.js
-│   ├── lib/
-│   │   ├── geo.js            # haversine + fare calc
-│   │   └── otp.js            # OTP generation / send
-│   └── scripts/seed.js
-└── package.json
-```
+For `POST /rides/estimate` and `POST /rides`, send `pickup` and `drop` as objects containing `address`, `lat`, and `lng`, along with the `vehicle` tier.

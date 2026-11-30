@@ -8,6 +8,8 @@ const UserSchema = new mongoose.Schema(
     avatarUrl: { type: String, default: "" },
     role: { type: String, enum: ["rider", "driver"], default: "rider" },
     otpHash: { type: String, default: null },
+    otpRequestedAt: { type: Date, default: null },
+    otpAttempts: { type: Number, default: 0 },
     otpExpiresAt: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
   },

@@ -1,4 +1,5 @@
-// frontend/src/config.ts
+const defaultApiUrl = import.meta.env.DEV ? "http://localhost:4000" : "https://swift-ride-b.onrender.com";
 
-// This grabs the variable we defined in wrangler.jsonc
-export const API_URL = import.meta.env.VITE_API_URL || "https://swift-ride-b.onrender.com/api";
+export const API_URL = (import.meta.env.VITE_API_URL?.trim() || defaultApiUrl)
+  .replace(/\/+$/, "")
+  .replace(/\/api$/, "");

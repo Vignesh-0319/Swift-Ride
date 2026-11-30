@@ -33,7 +33,7 @@ function Showcase() {
             </h1>
             <p className="mt-6 text-lg text-muted-foreground md:text-xl">
               SwiftRide is a full-stack ride booking system featuring integrated OpenStreetMap navigation,
-              real-time driver tracking via WebSockets, geospatial matching, and secure JWT verification.
+              driver location updates, nearby pickup matching, and signed sessions.
             </p>
             <div className="mt-10 flex flex-wrap justify-center gap-3">
               <Button size="lg" onClick={cta} className="group">
@@ -46,7 +46,7 @@ function Showcase() {
             </div>
             <div className="mt-12 grid grid-cols-3 gap-4 text-left md:gap-8">
               {[
-                { k: "Real-time", v: "Socket.io Streams" },
+                { k: "Tracking", v: "Driver Location" },
                 { k: "Geospatial", v: "Smart matching" },
                 { k: "Secure", v: "Node JWT auth" },
               ].map((s) => (
@@ -75,7 +75,7 @@ function Showcase() {
             <Card className="border-border/50 bg-card/50 p-6">
               <h3 className="text-lg font-semibold">Our scope</h3>
               <p className="mt-2 text-muted-foreground">
-                A production-grade MVP: rider booking with maps, transparent fare estimation, live driver tracking,
+                A ride booking app rider booking, maps, transparent fare estimation, live driver tracking,
                 role-based dashboards, and end-to-end realtime sync.
               </p>
             </Card>
@@ -90,7 +90,7 @@ function Showcase() {
           <div className="mt-12 grid gap-6 md:grid-cols-3">
             {[
               { icon: Code2, title: "Client Application", desc: "React + TanStack Router with Leaflet/OpenStreetMap rendering, optimistic UI updates, and route guards." },
-              { icon: Radio, title: "Node.js Server Layer", desc: "Express.js REST APIs coupled with Socket.io channels streaming driver coordinates at sub-second latency." },
+              { icon: Radio, title: "Node.js Server Layer", desc: "Express.js REST APIs serve the latest driver coordinates at each time the ride page refreshes its data." },
               { icon: Database, title: "MongoDB Database", desc: "Flexible Document schemas tracking profiles, dynamic rides, and live coordinate indexes securely." },
             ].map((c) => (
               <Card key={c.title} className="border-border/50 bg-card/60 p-6">
@@ -109,8 +109,8 @@ function Showcase() {
         <div className="mt-12 grid gap-6 md:grid-cols-3">
           {[
             { name: "profiles (users)", fields: ["_id (ObjectId)", "display_name", "role: rider|driver", "phone", "email"] },
-            { name: "rides (bookings)", fields: ["pickup / drop locations", "distance_km, fare", "vehicle, status", "rider_id, driver_id"] },
-            { name: "driver_locations", fields: ["driver_id (Ref)", "coordinates: [lat, lng]", "heading", "updated_at"] },
+            { name: "rides (bookings)", fields: ["pickup / drop locations", "distanceKm, fare", "vehicle, status", "riderId, driverId"] },
+            { name: "drivers", fields: ["userId (Ref)", "coordinates: [lng, lat]", "heading", "updatedAt"] },
           ].map((t) => (
             <Card key={t.name} className="border-border/50 bg-card/50 p-6 font-mono text-sm">
               <div className="font-display text-lg font-bold text-primary">{t.name}</div>

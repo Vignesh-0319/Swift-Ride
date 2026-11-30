@@ -1,12 +1,22 @@
 import { Router } from "express";
+import mongoose from "mongoose";
 import { z } from "zod";
 import Ride from "../models/Ride.js";
 import Driver from "../models/Driver.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireDriver } from "../middleware/auth.js";
+import { asyncHandler } from "../middleware/error.js";
 import { validate } from "../middleware/validate.js";
-import { haversineKm, estimateFare, VEHICLES } from "../lib/geo.js";
+import { haversineKm, estimateFare, canReachPickup, VEHICLES } from "../lib/geo.js";
 
 const router = Router();
+router.use(requireAuth);
+
+router.param("id", (_req, res, next, id) => {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ error: "Invalid ride ID" });
+  }
+  next();
+});
 
 const point = z.object({
   address: z.string().min(1).max(300),
@@ -20,68 +30,79 @@ const estimateSchema = z.object({
   vehicle: z.enum(VEHICLES).default("economy"),
 });
 
-router.post("/estimate", requireAuth, validate(estimateSchema), (req, res) => {
+router.post("/estimate", validate(estimateSchema), (req, res) => {
   const { pickup, drop, vehicle } = req.body;
-  const km = haversineKm(pickup, drop);
-  res.json(estimateFare(km, vehicle));
+  res.json(estimateFare(haversineKm(pickup, drop), vehicle));
 });
 
 const createSchema = estimateSchema.extend({
   paymentMethod: z.enum(["cash", "wallet", "card"]).default("cash"),
 });
 
-router.post("/", requireAuth, validate(createSchema), async (req, res) => {
+router.post("/", validate(createSchema), asyncHandler(async (req, res) => {
   const { pickup, drop, vehicle, paymentMethod } = req.body;
-  const km = haversineKm(pickup, drop);
-  const { fare } = estimateFare(km, vehicle);
+  const { fare, distanceKm } = estimateFare(haversineKm(pickup, drop), vehicle);
   const ride = await Ride.create({
     riderId: req.user.sub,
-    pickup, drop, vehicle, paymentMethod,
-    distanceKm: Number(km.toFixed(2)),
-    fare,
+    pickup, drop, vehicle, paymentMethod, distanceKm, fare,
     status: "requested",
   });
-
-  // Auto-assign nearest online driver of matching tier (best-effort)
-  const driver = await Driver.findOne({
-    online: true, vehicle,
-    location: {
-      $near: {
-        $geometry: { type: "Point", coordinates: [pickup.lng, pickup.lat] },
-        $maxDistance: 10_000,
-      },
-    },
-  });
-  if (driver) {
-    ride.driverId = driver._id;
-    ride.status = "accepted";
-    await ride.save();
-  }
   res.status(201).json({ ride });
-});
+}));
 
-router.get("/", requireAuth, async (req, res) => {
-  const rides = await Ride.find({ riderId: req.user.sub })
-    .sort({ createdAt: -1 })
-    .limit(50);
+router.get("/", asyncHandler(async (req, res) => {
+  const rides = await Ride.find({ riderId: req.user.sub }).sort({ createdAt: -1 }).limit(50);
   res.json({ rides });
-});
+}));
 
-router.get("/:id", requireAuth, async (req, res) => {
-  const ride = await Ride.findOne({ _id: req.params.id, riderId: req.user.sub })
-    .populate("driverId");
-  if (!ride) return res.status(404).json({ error: "Not found" });
+router.get("/:id", asyncHandler(async (req, res) => {
+  const ride = await Ride.findById(req.params.id);
+  if (!ride || (
+    String(ride.riderId) !== req.user.sub &&
+    (!ride.driverId || !await Driver.exists({ _id: ride.driverId, userId: req.user.sub }))
+  )) {
+    return res.status(404).json({ error: "Ride not found" });
+  }
+
+  if (["accepted", "arriving", "in_progress"].includes(ride.status)) {
+    await ride.populate("driverId", "name plate vehicle rating location");
+  } else {
+    await ride.populate("driverId", "name plate vehicle rating");
+  }
   res.json({ ride });
-});
+}));
 
-router.patch("/:id/cancel", requireAuth, async (req, res) => {
+router.post("/:id/accept", requireDriver, asyncHandler(async (req, res) => {
+  const driver = await Driver.findOne({ userId: req.user.sub, online: true });
+  if (!driver) return res.status(409).json({ error: "Go online to accept rides." });
+
+  const requested = await Ride.findOne({
+    _id: req.params.id,
+    status: "requested",
+    riderId: { $ne: req.user.sub },
+    vehicle: driver.vehicle,
+  });
+  if (!requested || !canReachPickup(driver, requested.pickup)) {
+    return res.status(409).json({ error: "This ride is no longer available." });
+  }
+
+  const ride = await Ride.findOneAndUpdate(
+    { _id: requested._id, status: "requested", driverId: null },
+    { driverId: driver._id, status: "accepted" },
+    { new: true }
+  );
+  if (!ride) return res.status(409).json({ error: "This ride is no longer available." });
+  res.json({ ride });
+}));
+
+router.patch("/:id/cancel", asyncHandler(async (req, res) => {
   const ride = await Ride.findOneAndUpdate(
     { _id: req.params.id, riderId: req.user.sub, status: { $in: ["requested", "accepted", "arriving"] } },
     { status: "cancelled" },
     { new: true }
   );
-  if (!ride) return res.status(400).json({ error: "Cannot cancel" });
+  if (!ride) return res.status(409).json({ error: "This ride cannot be cancelled." });
   res.json({ ride });
-});
+}));
 
 export default router;

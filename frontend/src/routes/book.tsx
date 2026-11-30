@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { apiRequest, ApiError, type FareEstimate, type Point, type Ride } from "@/lib/api";
 import { RideMap } from "@/components/RideMap";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,109 +9,114 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   searchPlaces,
-  haversineKm,
-  estimateFare,
-  VEHICLE_RATES,
+  VEHICLES,
   type VehicleKey,
 } from "@/lib/geo";
 import { toast } from "sonner";
 import { MapPin, Search, Clock, Users } from "lucide-react";
 
-const API_BASE = import.meta.env.VITE_API_URL || "https://swift-ride-b.onrender.com";
-
 export const Route = createFileRoute("/book")({ component: BookPage });
 
 type Place = { display_name: string; lat: number; lng: number };
 
+const vehicles = Object.keys(VEHICLES) as VehicleKey[];
+
+function toPoint({ display_name, lat, lng }: Place): Point {
+  return { address: display_name, lat, lng };
+}
+
+function usePlaceOptions(query: string, selected: Place | null) {
+  const [results, setResults] = useState<{ query: string; places: Place[] }>();
+  useEffect(() => {
+    if (query.trim().length < 3 || selected?.display_name === query) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      searchPlaces(query, controller.signal)
+        .then((places) => setResults({ query, places }))
+        .catch(() => {
+          if (!controller.signal.aborted) setResults({ query, places: [] });
+        });
+    }, 350);
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [query, selected]);
+  return selected || results?.query !== query ? [] : results.places;
+}
+
 function BookPage() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (!loading && !user) navigate({ to: "/auth" });
-  }, [user, loading, navigate]);
-
   const [pickupQ, setPickupQ] = useState("");
   const [dropQ, setDropQ] = useState("");
-  const [pickupOpts, setPickupOpts] = useState<Place[]>([]);
-  const [dropOpts, setDropOpts] = useState<Place[]>([]);
   const [pickup, setPickup] = useState<Place | null>(null);
   const [drop, setDrop] = useState<Place | null>(null);
   const [vehicle, setVehicle] = useState<VehicleKey>("economy");
   const [submitting, setSubmitting] = useState(false);
+  const pickupOpts = usePlaceOptions(pickupQ, pickup);
+  const dropOpts = usePlaceOptions(dropQ, drop);
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
+  const [quoteResult, setQuoteResult] = useState<{
+    pickup: Place;
+    drop: Place;
+    attempt: number;
+    estimates: Partial<Record<VehicleKey, FareEstimate>>;
+    error?: string;
+  }>();
 
-  // 🔍 Search pickup
   useEffect(() => {
-    const t = setTimeout(async () => {
-      if (pickupQ && (!pickup || pickup.display_name !== pickupQ)) {
-        setPickupOpts(await searchPlaces(pickupQ));
-      }
-    }, 350);
-    return () => clearTimeout(t);
-  }, [pickupQ, pickup]);
+    if (!loading && !user) void navigate({ to: "/auth" });
+  }, [user, loading, navigate]);
 
-  // 🔍 Search drop
   useEffect(() => {
-    const t = setTimeout(async () => {
-      if (dropQ && (!drop || drop.drop_name !== dropQ)) {
-        setDropOpts(await searchPlaces(dropQ));
-      }
-    }, 350);
-    return () => clearTimeout(t);
-  }, [dropQ, drop]);
-
-  const distance = pickup && drop ? haversineKm(pickup, drop) : 0;
-  const fare = pickup && drop ? estimateFare(distance, vehicle) : 0;
-
-  // 🚕 Production Ride Request Dispatch Pipeline
-  const requestRide = async () => {
-    if (!user || !pickup || !drop) {
-      toast.error("Please provide valid coordinates before requesting.");
-      return;
-    }
-
-    setSubmitting(true);
-
-    try {
-      const token = localStorage.getItem("token");
-      
-      const res = await fetch(`${API_BASE}/api/rides/create`, {
+    if (!user || !pickup || !drop) return;
+    const controller = new AbortController();
+    const points = { pickup: toPoint(pickup), drop: toPoint(drop) };
+    Promise.all(vehicles.map(async (vehicle) => {
+      const estimate = await apiRequest<FareEstimate>("/rides/estimate", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          rider_id: user.id || user._id,
-          pickup_address: pickup.display_name,
-          drop_address: drop.display_name,
-          pickup_lat: pickup.lat,
-          pickup_lng: pickup.lng,
-          drop_lat: drop.lat,
-          drop_lng: drop.lng,
-          distance_km: parseFloat(distance.toFixed(2)),
-          fare: fare,
-          vehicle: vehicle
-        })
+        json: { ...points, vehicle },
+        signal: controller.signal,
       });
-
-      const data = await res.json();
-
-      if (res.ok) {
-        toast.success("Ride requested! Searching for an available driver...");
-        // Route parameter navigation maps smoothly to either backend field notation
-        const trackingId = data.ride._id || data.ride.id;
-        navigate({ to: "/ride/$id", params: { id: String(trackingId) } });
-      } else {
-        toast.error(data.message || "Failed to post ride logs to the cloud.");
+      return [vehicle, estimate] as const;
+    })).then((entries) => {
+      if (!controller.signal.aborted) {
+        setQuoteResult({ pickup, drop, attempt: quoteAttempt, estimates: Object.fromEntries(entries) });
       }
-    } catch (err) {
-      console.error(err);
-      toast.error("Network sync lost during dispatch sequence.");
+    }).catch((error) => {
+      if (!controller.signal.aborted) {
+        setQuoteResult({
+          pickup, drop, attempt: quoteAttempt, estimates: {},
+          error: error instanceof ApiError ? error.message : "Could not load fares.",
+        });
+      }
+    });
+    return () => controller.abort();
+  }, [user, pickup, drop, quoteAttempt]);
+
+  const quotes = quoteResult?.pickup === pickup && quoteResult.drop === drop &&
+    quoteResult.attempt === quoteAttempt ? quoteResult : undefined;
+  const quote = quotes?.estimates[vehicle];
+
+  const requestRide = async () => {
+    if (!user || !pickup || !drop || !quote || submitting) return;
+    setSubmitting(true);
+    try {
+      const { ride } = await apiRequest<{ ride: Ride }>("/rides", {
+        method: "POST",
+        json: { pickup: toPoint(pickup), drop: toPoint(drop), vehicle },
+      });
+      toast.success("Ride requested. Looking for a nearby driver.");
+      await navigate({ to: "/ride/$id", params: { id: ride._id } });
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Could not request a ride.");
     } finally {
       setSubmitting(false);
     }
   };
+
+  if (!user) return null;
 
   return (
     <main className="container mx-auto px-4 py-8">
@@ -136,9 +142,7 @@ function BookPage() {
               onSelect={(p) => {
                 setPickup(p);
                 setPickupQ(p.display_name);
-                setPickupOpts([]);
               }}
-              dotColor="oklch(0.78 0.18 65)"
             />
 
             <PlaceField
@@ -152,9 +156,7 @@ function BookPage() {
               onSelect={(p) => {
                 setDrop(p);
                 setDropQ(p.display_name);
-                setDropOpts([]);
               }}
-              dotColor="oklch(0.65 0.2 25)"
             />
           </div>
 
@@ -162,9 +164,9 @@ function BookPage() {
           <div className="mt-6">
             <Label>Choose vehicle</Label>
             <div className="mt-2 grid gap-2">
-              {(Object.keys(VEHICLE_RATES) as VehicleKey[]).map((k) => {
-                const r = VEHICLE_RATES[k];
-                const f = pickup && drop ? estimateFare(distance, k) : null;
+              {vehicles.map((k) => {
+                const r = VEHICLES[k];
+                const estimate = quotes?.estimates[k];
 
                 return (
                   <button
@@ -180,9 +182,11 @@ function BookPage() {
                     <div className="text-left">
                       <div className="font-semibold text-sm">{r.label}</div>
                       <div className="flex gap-3 text-xs text-muted-foreground mt-0.5">
-                        <span className="flex items-center gap-1">
-                          <Clock className="h-3 w-3" /> {r.eta} min
-                        </span>
+                        {estimate && (
+                          <span className="flex items-center gap-1">
+                            <Clock className="h-3 w-3" /> {estimate.etaMinutes} min
+                          </span>
+                        )}
                         <span className="flex items-center gap-1">
                           <Users className="h-3 w-3" /> {r.seats}
                         </span>
@@ -191,10 +195,7 @@ function BookPage() {
 
                     <div className="text-right">
                       <div className="font-bold text-sm text-foreground">
-                        {f !== null ? `₹${f}` : "—"}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        ₹{r.perKm}/km
+                        {estimate ? `₹${estimate.fare}` : "—"}
                       </div>
                     </div>
                   </button>
@@ -204,25 +205,35 @@ function BookPage() {
           </div>
 
           {/* FARE METRICS SUMMARY */}
-          {pickup && drop && (
+          {quote && (
             <div className="mt-6 rounded-lg border border-border/40 bg-background/20 p-4">
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Distance</span>
-                <span className="font-medium text-foreground">{distance.toFixed(1)} km</span>
+                <span className="font-medium text-foreground">{quote.distanceKm.toFixed(1)} km</span>
               </div>
               <div className="mt-1 flex justify-between items-center">
                 <span className="text-muted-foreground text-sm">Estimated fare</span>
                 <span className="text-xl font-bold text-primary">
-                  ₹{fare}
+                  ₹{quote.fare}
                 </span>
               </div>
             </div>
           )}
 
-          {/* ACTION BUTTON */}
+          {pickup && drop && !quotes && (
+            <p role="status" className="mt-4 text-sm text-muted-foreground">Getting a fare estimate…</p>
+          )}
+          {quotes?.error && (
+            <div className="mt-4 flex items-center gap-2">
+              <p role="alert" className="text-sm text-destructive">{quotes.error}</p>
+              <Button size="sm" variant="outline" onClick={() => setQuoteAttempt((attempt) => attempt + 1)}>
+                Retry
+              </Button>
+            </div>
+          )}
           <Button
             className="mt-6 w-full font-medium"
-            disabled={!pickup || !drop || submitting}
+            disabled={!quote || submitting}
             onClick={requestRide}
           >
             {submitting ? "Requesting dispatch..." : "Confirm ride booking"}
@@ -244,14 +255,12 @@ function PlaceField({
   onChange,
   options,
   onSelect,
-  dotColor,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: Place[];
   onSelect: (p: Place) => void;
-  dotColor: string;
 }) {
   return (
     <div className="relative">

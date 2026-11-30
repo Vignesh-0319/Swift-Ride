@@ -1,14 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { apiRequest, ApiError, type Ride } from "@/lib/api";
 import { RideMap } from "@/components/RideMap";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Car, MapPin, Phone, X } from "lucide-react";
-
-const API_BASE = import.meta.env.VITE_API_URL || "https://swift-ride-b.onrender.com";
+import { Car, X } from "lucide-react";
 
 export const Route = createFileRoute("/ride/$id")({
   component: RideDetail,
@@ -17,6 +16,7 @@ export const Route = createFileRoute("/ride/$id")({
 const STATUS_COLORS: Record<string, string> = {
   requested: "bg-warning/20 text-warning border-warning/30",
   accepted: "bg-primary/20 text-primary border-primary/30",
+  arriving: "bg-primary/20 text-primary border-primary/30",
   in_progress: "bg-success/20 text-success border-success/30",
   completed: "bg-success/20 text-success border-success/30",
   cancelled: "bg-destructive/20 text-destructive border-destructive/30",
@@ -24,7 +24,8 @@ const STATUS_COLORS: Record<string, string> = {
 
 const STATUS_LABEL: Record<string, string> = {
   requested: "Searching for an available driver…",
-  accepted: "Driver accepted — heading to your location",
+  accepted: "Driver accepted the ride",
+  arriving: "Driver is arriving",
   in_progress: "Trip in progress",
   completed: "Ride completed successfully",
   cancelled: "This ride was cancelled",
@@ -32,95 +33,76 @@ const STATUS_LABEL: Record<string, string> = {
 
 function RideDetail() {
   const { id } = Route.useParams();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const navigate = useNavigate();
-
-  const [ride, setRide] = useState<any>(null);
-  const [driverLoc, setDriverLoc] = useState<any>(null);
-
-  // Fetch ride schema status and coordinates from your MongoDB database
-  const fetchRideStatus = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API_BASE}/api/rides/${id}`, {
-        headers: { "Authorization": `Bearer ${token}` }
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        setRide(data);
-
-        // If a driver has accepted, fetch their current location coordinates
-        if (data.driver_id && ["accepted", "in_progress"].includes(data.status)) {
-          fetchDriverLocation(data.driver_id);
-        }
-      } else if (res.status === 4404) {
-        toast.error("Ride data records not found.");
-      }
-    } catch (err) {
-      console.error("Error updating ride data parameters:", err);
-    }
-  };
-
-  // Fetch coordinates from the driver_locations collection
-  const fetchDriverLocation = async (driverId: string) => {
-    try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API_BASE}/api/drivers/${driverId}/location`, {
-        headers: { "Authorization": `Bearer ${token}` }
-      });
-      if (res.ok) {
-        const locData = await res.json();
-        // Adjust for MongoDB GeoJSON format [lng, lat] or classic object structures {lat, lng}
-        if (locData.coordinates) {
-          setDriverLoc({
-            lat: locData.coordinates[1],
-            lng: locData.coordinates[0]
-          });
-        } else if (locData.lat && locData.lng) {
-          setDriverLoc({ lat: locData.lat, lng: locData.lng });
-        }
-      }
-    } catch (e) {
-      console.error("Failed to query live locator matrices:", e);
-    }
-  };
+  const [result, setResult] = useState<{ id: string; ride?: Ride; error?: string }>();
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
-    if (!user) return;
-    
-    // Initial data load
-    fetchRideStatus();
+    if (loading) return;
+    if (!user) {
+      void navigate({ to: "/auth" });
+      return;
+    }
 
-    // Poll your database every 4 seconds to sync tracking pins and trip state changes
-    const pollInterval = setInterval(fetchRideStatus, 4000);
-    return () => clearInterval(pollInterval);
-  }, [id, user]);
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        const { ride } = await apiRequest<{ ride: Ride }>(`/rides/${id}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setResult({ id, ride });
+        if (ride.status === "completed" || ride.status === "cancelled") return;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const message = error instanceof ApiError ? error.message : "Could not load the ride.";
+        const mayRetry = !(error instanceof ApiError && [400, 401, 403, 404].includes(error.status));
+        setResult((previous) => ({
+          id,
+          ride: mayRetry && previous?.id === id ? previous.ride : undefined,
+          error: message,
+        }));
+        if (!mayRetry) return;
+      }
+      timer = setTimeout(refresh, 4000);
+    };
+
+    void refresh();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [id, user, loading, navigate]);
 
   const cancel = async () => {
+    if (cancelling) return;
+    setCancelling(true);
     try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`${API_BASE}/api/rides/${id}/cancel`, {
-        method: "POST",
-        headers: { "Authorization": `Bearer ${token}`, "Content-Type": "application/json" }
-      });
-
-      if (res.ok) {
-        setRide((r: any) => ({ ...r, status: "cancelled" }));
-        toast.success("Ride cancelled successfully");
-        navigate({ to: "/book" });
-      } else {
-        toast.error("Unable to cancel this ride request.");
-      }
-    } catch (err) {
-      toast.error("Network synchronization error.");
+      const { ride } = await apiRequest<{ ride: Ride }>(`/rides/${id}/cancel`, { method: "PATCH" });
+      setResult({ id, ride });
+      toast.success("Ride cancelled");
+      await navigate({ to: "/book" });
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Could not cancel the ride.");
+    } finally {
+      setCancelling(false);
     }
   };
 
-  if (!ride)
-    return <main className="container mx-auto px-4 py-12 text-center text-muted-foreground animate-pulse">Synchronizing database tracks…</main>;
+  const current = result?.id === id ? result : undefined;
+  const ride = current?.ride;
+  if (!user || !ride) {
+    return (
+      <main className="container mx-auto px-4 py-12 text-center text-muted-foreground" role="status">
+        {current?.error || "Loading ride…"}
+      </main>
+    );
+  }
 
-  const isMine = user?.id === ride.rider_id;
+  const driver = typeof ride.driverId === "object" ? ride.driverId : null;
+  const coordinates = driver?.location?.coordinates;
+  const driverLoc = coordinates?.length === 2 ? { lat: coordinates[1], lng: coordinates[0] } : null;
+  const canCancel = user.id === ride.riderId && ["requested", "accepted", "arriving"].includes(ride.status);
 
   return (
     <main className="container mx-auto px-4 py-8">
@@ -128,41 +110,41 @@ function RideDetail() {
         
         {/* LEFT PANEL */}
         <Card className="p-6 border-border/50 bg-card/60 backdrop-blur">
+          {current?.error && <p role="status" className="mb-3 text-sm text-muted-foreground">{current.error}</p>}
           <Badge className={STATUS_COLORS[ride.status] || "bg-secondary text-secondary-foreground"}>
             {STATUS_LABEL[ride.status] || "Processing"}
           </Badge>
 
           <h1 className="mt-3 text-2xl font-bold">
-            Ride #{String(ride.id || ride._id).slice(0, 6)}
+            Ride #{ride._id.slice(0, 6)}
           </h1>
 
           <div className="mt-6 space-y-3">
-            <Row label="Pickup Address" value={ride.pickup_address || "Lat/Lng Coordinate Match"} />
-            <Row label="Drop Destination" value={ride.drop_address || "Lat/Lng Coordinate Match"} />
+            <Row label="Pickup Address" value={ride.pickup.address} />
+            <Row label="Drop Destination" value={ride.drop.address} />
           </div>
 
           <div className="mt-6 grid grid-cols-3 gap-3 text-center">
-            <Stat label="Distance" value={`${Number(ride.distance_km || 0).toFixed(1)} km`} />
+            <Stat label="Distance" value={`${ride.distanceKm.toFixed(1)} km`} />
             <Stat label="Total Fare" value={`₹${ride.fare}`} highlight />
-            <Stat label="Vehicle Option" value={String(ride.vehicle || 'economy').toUpperCase()} />
+            <Stat label="Vehicle Option" value={ride.vehicle.toUpperCase()} />
           </div>
 
-          {["accepted", "in_progress"].includes(ride.status) && (
+          {driver && ["accepted", "arriving", "in_progress"].includes(ride.status) && (
             <Card className="mt-6 p-4 border-primary/20 bg-primary/5">
               <div className="flex items-center gap-3">
                 <Car className="h-5 w-5 text-primary animate-bounce" />
                 <div className="flex-1">
-                  <div className="font-semibold text-sm">Driver Dispatch Assigned</div>
-                  <div className="text-xs text-muted-foreground">Streaming positions via live server syncing…</div>
+                  <div className="font-semibold text-sm">{driver.name || "Driver assigned"}</div>
+                  <div className="text-xs text-muted-foreground">{driverLoc ? "Driver location updates every few seconds" : "Waiting for driver location"}</div>
                 </div>
-                <Phone className="h-4 w-4 text-muted-foreground cursor-pointer hover:text-foreground transition" />
               </div>
             </Card>
           )}
 
-          {isMine && ["requested", "accepted"].includes(ride.status) && (
-            <Button className="mt-6 w-full" variant="destructive" onClick={cancel}>
-              <X className="mr-2 h-4 w-4" /> Cancel ride request
+          {canCancel && (
+            <Button className="mt-6 w-full" variant="destructive" disabled={cancelling} onClick={cancel}>
+              <X className="mr-2 h-4 w-4" /> {cancelling ? "Cancelling…" : "Cancel ride request"}
             </Button>
           )}
         </Card>
@@ -170,8 +152,8 @@ function RideDetail() {
         {/* MAP COMPONENT */}
         <div className="rounded-xl overflow-hidden border border-border/40 shadow-xl bg-card">
           <RideMap
-            pickup={{ lat: Number(ride.pickup_lat), lng: Number(ride.pickup_lng) }}
-            drop={{ lat: Number(ride.drop_lat), lng: Number(ride.drop_lng) }}
+            pickup={ride.pickup}
+            drop={ride.drop}
             driver={driverLoc}
             height={620}
           />

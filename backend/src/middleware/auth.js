@@ -1,4 +1,6 @@
 import jwt from "jsonwebtoken";
+import User from "../models/User.js";
+import { asyncHandler } from "./error.js";
 import { env } from "../env.js";
 
 export function signToken(payload) {
@@ -16,3 +18,10 @@ export function requireAuth(req, res, next) {
     res.status(401).json({ error: "Invalid token" });
   }
 }
+
+export const requireDriver = asyncHandler(async (req, res, next) => {
+  if (!await User.exists({ _id: req.user.sub, role: "driver" })) {
+    return res.status(403).json({ error: "A driver account is required." });
+  }
+  next();
+});
