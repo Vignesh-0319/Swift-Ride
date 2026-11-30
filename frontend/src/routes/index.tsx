@@ -1,64 +1,25 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ArrowRight, MapPin, Zap, Shield, Database, Radio, Code2, Users, Car, Sparkles } from "lucide-react";
-import hero from "@/assets/hero.jpg";
+import { ArrowRight, MapPin, Zap, Shield, Database, Radio, Code2, Users, Car } from "lucide-react";
+import { RideIntro } from "@/components/RideIntro";
 
 export const Route = createFileRoute("/")({ component: Showcase });
 
 function Showcase() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const cta = () => (user ? navigate({ to: "/book" }) : navigate({ to: "/auth" }));
+  const book = (withMotion = false) => {
+    void navigate({
+      to: user ? "/book" : "/auth",
+      viewTransition: withMotion ? { types: ["ride-departure"] } : false,
+    });
+  };
 
   return (
     <main>
-      {/* HERO */}
-      <section className="relative overflow-hidden">
-        <div className="absolute inset-0">
-          <img src={hero} alt="" width={1536} height={1024} className="h-full w-full object-cover opacity-40" />
-          <div className="absolute inset-0" style={{ background: "var(--gradient-hero)" }} />
-        </div>
-        <div className="container relative mx-auto px-4 py-24 md:py-36">
-          <div className="mx-auto max-w-3xl text-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-border/50 bg-card/40 px-4 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur">
-              <Sparkles className="h-3 w-3 text-primary" /> SwiftRide Platform
-            </span>
-            <h1 className="mt-6 text-5xl font-bold leading-[1.05] md:text-7xl">
-              A scalable platform for{" "}
-              <span className="bg-clip-text text-transparent" style={{ backgroundImage: "var(--gradient-primary)" }}>
-                urban mobility
-              </span>
-            </h1>
-            <p className="mt-6 text-lg text-muted-foreground md:text-xl">
-              SwiftRide is a full-stack ride booking system featuring integrated OpenStreetMap navigation,
-              driver location updates, nearby pickup matching, and signed sessions.
-            </p>
-            <div className="mt-10 flex flex-wrap justify-center gap-3">
-              <Button size="lg" onClick={cta} className="group">
-                Try the live demo
-                <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
-              </Button>
-              <a href="#architecture">
-                <Button size="lg" variant="outline">View architecture</Button>
-              </a>
-            </div>
-            <div className="mt-12 grid grid-cols-3 gap-4 text-left md:gap-8">
-              {[
-                { k: "Tracking", v: "Driver Location" },
-                { k: "Geospatial", v: "Smart matching" },
-                { k: "Secure", v: "Node JWT auth" },
-              ].map((s) => (
-                <div key={s.k} className="rounded-xl border border-border/50 bg-card/30 p-4 backdrop-blur">
-                  <div className="text-xs uppercase tracking-wide text-primary">{s.k}</div>
-                  <div className="mt-1 font-semibold">{s.v}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
+      <RideIntro onBook={book} />
 
       {/* PROBLEM */}
       <section className="container mx-auto px-4 py-24">
@@ -186,7 +147,7 @@ const fare = base + perKm * km;
             Sign up as a rider to book a ride, or as a driver to broadcast your location and accept requests.
           </p>
           <div className="mt-6 flex justify-center gap-3">
-            <Button size="lg" onClick={cta}>Launch demo <ArrowRight className="ml-2 h-4 w-4" /></Button>
+            <Button size="lg" onClick={() => book()}>Launch demo <ArrowRight className="ml-2 h-4 w-4" /></Button>
           </div>
         </Card>
       </section>
