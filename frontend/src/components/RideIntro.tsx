@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { InteractiveRain } from "./InteractiveRain";
 import poster from "@/assets/ride-intro.webp";
 import pullAway from "@/assets/ride-departure.mp4";
@@ -8,7 +8,7 @@ type RideIntroProps = {
   onBook: (withMotion: boolean) => void;
 };
 
-const departureDuration = 1600;
+const departureDuration = 1450;
 
 export function RideIntro({ onBook }: RideIntroProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -29,30 +29,36 @@ export function RideIntro({ onBook }: RideIntroProps) {
 
     setDeparting(true);
     void videoRef.current?.play().catch(() => {
-      // The light sweep still leads into booking if playback is unavailable.
+      // The shutter still leads into booking if playback is unavailable.
     });
     departureRef.current = window.setTimeout(() => onBook(true), departureDuration);
   };
 
   return (
-    <section className="ride-intro" data-departing={departing} aria-labelledby="ride-intro-title">
-      <img className="ride-intro__scene ride-intro__poster" src={poster} alt="" fetchPriority="high" />
-      <video
-        ref={videoRef}
-        className="ride-intro__scene ride-intro__video"
-        data-playing={playing}
-        src={pullAway}
-        poster={poster}
-        preload="auto"
-        muted
-        playsInline
-        aria-hidden="true"
-        onPlaying={() => setPlaying(true)}
-      />
+    <section
+      className="ride-intro"
+      data-departing={departing}
+      style={{ "--departure-duration": `${departureDuration}ms` } as React.CSSProperties}
+      aria-labelledby="ride-intro-title"
+    >
+      <div className="ride-intro__frame" aria-hidden="true">
+        <img className="ride-intro__scene" src={poster} alt="" fetchPriority="high" />
+        <video
+          ref={videoRef}
+          className="ride-intro__scene ride-intro__video"
+          data-playing={playing}
+          src={pullAway}
+          poster={poster}
+          preload="metadata"
+          muted
+          playsInline
+          onPlaying={() => setPlaying(true)}
+        />
+      </div>
       <div className="ride-intro__shade" aria-hidden="true" />
       <InteractiveRain />
       <div className="ride-intro__content">
-        <h1 id="ride-intro-title" className="ride-intro__title">
+        <h1 id="ride-intro-title" className="ride-intro__title" aria-label="Your ride. Your city.">
           <span className="ride-intro__line"><span>Your ride.</span></span>
           <span className="ride-intro__line ride-intro__line--gold"><span>Your city.</span></span>
         </h1>
@@ -64,10 +70,13 @@ export function RideIntro({ onBook }: RideIntroProps) {
           aria-busy={departing}
           onClick={book}
         >
-          Book a ride <ArrowUpRight aria-hidden="true" size={18} strokeWidth={2.25} />
+          Book a ride
+          <span className="ride-intro__book-icon" aria-hidden="true">
+            <ArrowRight size={18} strokeWidth={2} />
+          </span>
         </button>
       </div>
-      <div className="ride-intro__wipe" aria-hidden="true" />
+      <div className="ride-intro__shutter" aria-hidden="true" />
     </section>
   );
 }

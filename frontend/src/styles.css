@@ -110,14 +110,15 @@
 .float { animation: float 6s ease-in-out infinite; }
 
 .ride-intro {
-  --intro-gutter: clamp(1.5rem, 6.4vw, 7rem);
+  --intro-gutter: clamp(1.5rem, 6vw, 7rem);
+  --intro-ease: cubic-bezier(.19, 1, .22, 1);
   position: relative;
   isolation: isolate;
   display: grid;
-  min-height: max(44rem, 100svh);
+  min-height: 100svh;
   overflow: hidden;
-  color: #fff8ec;
-  background: #071019;
+  color: #fff9ef;
+  background: #090f15;
 }
 
 .ride-intro__nav {
@@ -127,21 +128,34 @@
   margin-inline: auto;
   align-items: center;
   justify-content: space-between;
-  padding-inline: clamp(1.5rem, 6.4vw, 7rem);
-  transition: opacity 400ms ease;
+  padding-inline: clamp(1.5rem, 6vw, 7rem);
+  transition: opacity 420ms ease;
 }
 
-.ride-intro__scene, .ride-intro__shade, .ride-intro__rain, .ride-intro__wipe {
+.ride-intro__frame {
+  position: absolute;
+  inset: clamp(.55rem, 1.4vw, 1.35rem);
+  overflow: hidden;
+  border: 1px solid #a2b2c72e;
+  border-radius: clamp(.75rem, 1.8vw, 1.65rem);
+  background: #101c26;
+  animation: ride-frame-reveal 1.55s var(--intro-ease) both;
+  pointer-events: none;
+}
+
+.ride-intro__scene, .ride-intro__shade, .ride-intro__rain, .ride-intro__shutter {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
 .ride-intro__scene {
-  width: 100%;
+  inset: 0 0 0 auto;
+  width: 83%;
   height: 100%;
   object-fit: cover;
-  object-position: 52% 58%;
+  object-position: 53% 61%;
+  animation: ride-scene-reveal 1.8s var(--intro-ease) both;
 }
 
 .ride-intro__video { opacity: 0; }
@@ -149,8 +163,8 @@
 
 .ride-intro__shade {
   background:
-    linear-gradient(180deg, #071019a8, transparent 28%, transparent 79%, #071019 100%),
-    linear-gradient(90deg, #040a11e6 0%, #040a11a6 28%, #040a1120 62%, #040a1100 85%);
+    linear-gradient(180deg, #090f15c9, transparent 26%, transparent 79%, #090f15ab),
+    linear-gradient(90deg, #090f15 11%, #090f15ec 24%, #090f1580 43%, #090f150a 65%);
 }
 
 .ride-intro__rain { width: 100%; height: 100%; }
@@ -160,102 +174,133 @@
   z-index: 1;
   width: min(100%, 112rem);
   margin-inline: auto;
-  align-self: start;
-  padding: clamp(8.3rem, 17vh, 12rem) var(--intro-gutter) 7rem;
-  transition: opacity 480ms ease 220ms, transform 650ms ease 180ms;
+  align-self: center;
+  padding: 7rem var(--intro-gutter) 4.75rem;
+  transition: opacity 360ms ease, transform 520ms var(--intro-ease);
 }
 
 .ride-intro__title {
   margin: 0;
-  color: #fff9ef;
   font-family: var(--font-display);
-  font-size: clamp(4.4rem, 7.6vw, 8.4rem);
+  font-size: clamp(4.3rem, 8.8vw, 9.6rem);
   font-weight: 700;
-  line-height: 0.91;
-  letter-spacing: -0.083em;
+  line-height: 0.88;
+  letter-spacing: -0.088em;
 }
 
 .ride-intro__line {
   display: block;
   width: fit-content;
   overflow: hidden;
-  padding: .09em .1em .15em 0;
-  margin: -.09em -.1em -.15em 0;
+  padding: .1em .12em .17em 0;
+  margin: -.1em -.12em -.17em 0;
 }
 
 .ride-intro__line > span {
   display: block;
-  animation: ride-title-reveal 1.28s cubic-bezier(.18,.72,.22,1) 180ms both;
-}
-
-.ride-intro__line--gold {
-  color: #ffcb72;
+  animation: ride-title-reveal 1.25s var(--intro-ease) 130ms both;
 }
 
 .ride-intro__line--gold > span {
-  animation-delay: 400ms;
+  color: #ffcd78;
+  background: linear-gradient(155deg, #fff1d2 3%, #ffcf7e 50%, #f9af4e 96%);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation-delay: 330ms;
 }
 
 .ride-intro__description {
-  max-width: 23rem;
-  margin-top: 1.55rem;
-  color: #e9e4de;
-  font-size: clamp(.94rem, 1.6vw, 1.14rem);
-  line-height: 1.6;
-  animation: ride-control-reveal 900ms ease 720ms both;
+  max-width: 22rem;
+  margin-top: 1.7rem;
+  color: #eee9e1;
+  font-size: clamp(1rem, 1.45vw, 1.15rem);
+  line-height: 1.55;
+  animation: ride-control-reveal 750ms var(--intro-ease) 630ms both;
 }
 
 .ride-intro__book {
   display: inline-flex;
   align-items: center;
-  gap: 1.3rem;
-  min-height: 3.35rem;
+  gap: 1.4rem;
+  min-height: 3.6rem;
   margin-top: 1.65rem;
-  padding: .65rem 1.17rem .65rem 1.4rem;
-  border: 1px solid #ffe5ad;
+  padding: .35rem .4rem .35rem 1.3rem;
+  border: 1px solid #fff0c9;
   border-radius: 999px;
-  background: #ffcc76;
-  box-shadow: 0 8px 36px #f9a93335;
-  color: #20140b;
-  font-size: .95rem;
+  background: #ffcf7b;
+  box-shadow: 0 9px 32px #f9a9333d;
+  color: #1f160e;
   font-weight: 700;
   cursor: pointer;
-  transition: background 240ms ease, box-shadow 240ms ease, transform 240ms ease;
-  animation: ride-control-reveal 820ms ease 900ms both;
+  transition: background 250ms ease, box-shadow 250ms ease, transform 250ms var(--intro-ease);
+  animation: ride-control-reveal 760ms var(--intro-ease) 780ms both;
+}
+
+.ride-intro__book-icon {
+  display: grid;
+  width: 2.65rem;
+  height: 2.65rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #201910;
+  color: #ffe3a9;
 }
 
 .ride-intro__book:hover {
-  background: #ffe0a8;
-  box-shadow: 0 8px 40px #ffc36864;
-  transform: translateY(-2px);
+  background: #ffe5ac;
+  box-shadow: 0 9px 40px #ffc3686b;
+  transform: translateY(-3px);
 }
 
 .ride-intro__book:focus-visible {
   outline: 2px solid #fff5df;
   outline-offset: 5px;
+  animation: none;
 }
 
 .ride-intro__book:disabled { cursor: progress; }
-.ride-intro__book svg { transition: transform 240ms ease; }
-.ride-intro__book:hover svg { transform: translate(2px, -2px); }
+.ride-intro__book svg { transition: transform 250ms var(--intro-ease); }
+.ride-intro__book:hover svg { transform: translateX(3px); }
 
-.ride-intro__wipe {
-  z-index: 2;
-  inset: -15% -20% -15% -125%;
-  opacity: 0;
-  background: linear-gradient(94deg,
-    var(--background) 5%, var(--background) 68%,
-    #192431 79%, #b46b27 89%, #ffc973 92%, #f3a34160 94%, transparent 98%);
-  transform: translateX(-53%) skewX(-10deg);
+.ride-intro__shutter {
+  z-index: 3;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.ride-intro__shutter::before, .ride-intro__shutter::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: calc(50% + 2px);
+  background: var(--background);
+  transform: translateY(var(--shutter-open));
+}
+
+.ride-intro__shutter::before {
+  top: 0;
+  border-bottom: 2px solid #ffd184;
+  box-shadow: 0 7px 30px #fbb15c70;
+  --shutter-open: -108%;
+}
+
+.ride-intro__shutter::after {
+  bottom: 0;
+  border-top: 2px solid #ffd184;
+  box-shadow: 0 -7px 30px #fbb15c70;
+  --shutter-open: 108%;
 }
 
 .ride-intro[data-departing="true"] .ride-intro__content {
   opacity: 0;
-  transform: translateX(-1.25rem);
+  transform: translateX(-1.1rem);
 }
 
-.ride-intro[data-departing="true"] .ride-intro__wipe {
-  animation: ride-traffic-wipe 1.6s cubic-bezier(.67,.05,.35,1) both;
+.ride-intro[data-departing="true"] .ride-intro__shutter { visibility: visible; }
+
+.ride-intro[data-departing="true"] .ride-intro__shutter::before,
+.ride-intro[data-departing="true"] .ride-intro__shutter::after {
+  animation: ride-shutter-close var(--departure-duration) cubic-bezier(.7, .04, .28, 1) both;
 }
 
 body:has(.ride-intro[data-departing="true"]) .ride-intro__nav {
@@ -263,62 +308,77 @@ body:has(.ride-intro[data-departing="true"]) .ride-intro__nav {
   pointer-events: none;
 }
 
+@keyframes ride-frame-reveal {
+  from { clip-path: inset(3.5% 3% round 2rem); }
+  to { clip-path: inset(0 round 0); }
+}
+
+@keyframes ride-scene-reveal {
+  from { scale: 1.055; }
+  to { scale: 1; }
+}
+
 @keyframes ride-title-reveal {
-  from { opacity: 0; transform: translateY(104%); filter: blur(9px); }
-  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+  from { opacity: 0; transform: translateY(102%) skewY(4deg); }
+  to { opacity: 1; transform: translateY(0) skewY(0); }
 }
 
 @keyframes ride-control-reveal {
-  from { opacity: 0; translate: 0 .7rem; }
+  from { opacity: 0; translate: 0 .75rem; }
   to { opacity: 1; translate: 0 0; }
 }
 
-@keyframes ride-traffic-wipe {
-  0%, 38% { opacity: 0; transform: translateX(-53%) skewX(-10deg); }
-  64% { opacity: 1; }
-  93%, 100% { opacity: 1; transform: translateX(26%) skewX(-10deg); }
+@keyframes ride-shutter-close {
+  0%, 46% { transform: translateY(var(--shutter-open)); border-color: #ffd184; }
+  85% { border-color: #ffd184; }
+  92%, 100% { transform: translateY(0); border-color: transparent; box-shadow: none; }
 }
 
 @keyframes ride-destination-enter {
-  from { opacity: 0; transform: translateY(.65rem); }
+  from { opacity: 0; transform: translateY(.5rem); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-html:active-view-transition-type(ride-departure)::view-transition-old(root) {
-  animation: none;
-}
+html:active-view-transition-type(ride-departure)::view-transition-old(root) { animation: none; }
 
 html:active-view-transition-type(ride-departure)::view-transition-new(root) {
-  animation: ride-destination-enter 350ms ease-out both;
+  animation: ride-destination-enter 360ms ease-out both;
 }
 
 @media (max-width: 700px) {
-  .ride-intro { min-height: max(43rem, 100svh); }
-  .ride-intro__nav { min-height: 4.25rem; }
+  .ride-intro__nav { min-height: 4.5rem; }
 
   .ride-intro__scene {
     inset: auto 0 0;
-    height: clamp(19rem, 112vw, 33rem);
-    object-position: 52% 64%;
-    mask-image: linear-gradient(to bottom, transparent, #000 28%);
+    width: 100%;
+    height: clamp(16rem, 58svh, 29rem);
+    object-position: 55% 66%;
+    mask-image: linear-gradient(to bottom, transparent, #000 34%);
   }
 
   .ride-intro__shade {
     background:
-      linear-gradient(180deg, #071019 17%, #071019f5 34%, #07101925 65%, transparent 83%, #071019 100%),
-      linear-gradient(90deg, #040a1155, transparent 82%);
+      linear-gradient(180deg, #090f15bb, #090f1573 42%, transparent 72%, #090f1580),
+      linear-gradient(90deg, #090f1560, transparent 85%);
   }
 
-  .ride-intro__content { padding-top: clamp(6.2rem, 13svh, 9rem); }
-  .ride-intro__title { font-size: clamp(3.75rem, 12.2vw, 6rem); }
-  .ride-intro__description { max-width: 17rem; margin-top: 1.15rem; }
-  .ride-intro__book { margin-top: 1.3rem; }
+  .ride-intro__content {
+    align-self: start;
+    padding-block: clamp(6.5rem, 16svh, 9rem) 6rem;
+  }
+
+  .ride-intro__title { font-size: clamp(3rem, 13vw, 6.1rem); }
+  .ride-intro__description { max-width: 17rem; margin-top: 1.2rem; }
+  .ride-intro__book { margin-top: 1.15rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ride-intro__frame,
+  .ride-intro__scene,
   .ride-intro__line > span,
   .ride-intro__description,
   .ride-intro__book { animation: none; }
 
   .ride-intro__book, .ride-intro__book svg { transition: none; }
+  .ride-intro__book:hover, .ride-intro__book:hover svg { transform: none; }
 }

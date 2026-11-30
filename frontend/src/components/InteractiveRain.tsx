@@ -15,6 +15,9 @@ type Spray = {
   life: number;
 };
 
+type Ripple = { x: number; y: number; age: number };
+const rippleDuration = 0.78;
+
 export function InteractiveRain() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -27,12 +30,14 @@ export function InteractiveRain() {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const drops: Drop[] = [];
     const spray: Spray[] = [];
+    const ripples: Ripple[] = [];
     const cursor = { x: 0, y: 0, strength: 0, active: false };
     let width = 0;
     let height = 0;
     let frame = 0;
     let lastFrame = 0;
     let visible = true;
+    let lastRippleAt = 0;
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -51,11 +56,18 @@ export function InteractiveRain() {
     };
 
     const followPointer = (event: PointerEvent) => {
+      if (motion.matches || !event.isPrimary) return;
       const { left, top } = scene.getBoundingClientRect();
       const x = event.clientX - left;
       const y = event.clientY - top;
       const distance = Math.hypot(x - cursor.x, y - cursor.y);
-      if (cursor.active && !motion.matches && distance > 12 && spray.length < 44) {
+      const pressed = event.type === "pointerdown";
+      if (pressed || (cursor.active && distance > 12 && event.timeStamp - lastRippleAt > 90)) {
+        if (ripples.length === 9) ripples.shift();
+        ripples.push({ x, y, age: 0 });
+        lastRippleAt = event.timeStamp;
+      }
+      if (cursor.active && distance > 12 && spray.length < 44) {
         for (let i = 0; i < 3; i++) {
           spray.push({
             x: x + (Math.random() - 0.5) * 24,
@@ -72,6 +84,9 @@ export function InteractiveRain() {
     };
 
     const releasePointer = () => { cursor.active = false; };
+    const releaseTouch = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") releasePointer();
+    };
 
     const draw = (now: number) => {
       const dt = Math.min((now - lastFrame) / 1000 || 0.016, 0.035);
@@ -80,6 +95,32 @@ export function InteractiveRain() {
       cursor.strength += ((cursor.active ? 1 : 0) - cursor.strength) * Math.min(1, 9 * dt);
       const radius = Math.min(155, Math.max(100, width * 0.11));
       ctx.lineCap = "round";
+
+      if (cursor.strength > 0.01) {
+        const glow = ctx.createRadialGradient(cursor.x, cursor.y, 0, cursor.x, cursor.y, radius * 1.6);
+        glow.addColorStop(0, "rgba(255, 185, 91, 0.14)");
+        glow.addColorStop(1, "rgba(255, 185, 91, 0)");
+        ctx.globalAlpha = cursor.strength;
+        ctx.fillStyle = glow;
+        ctx.fillRect(cursor.x - radius * 1.6, cursor.y - radius * 1.6, radius * 3.2, radius * 3.2);
+      }
+
+      ctx.strokeStyle = "#ffdd9f";
+      ctx.lineWidth = 1;
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const ripple = ripples[i];
+        ripple.age += dt;
+        const progress = ripple.age / rippleDuration;
+        if (progress >= 1) {
+          ripples.splice(i, 1);
+          continue;
+        }
+        const spread = 10 + 87 * (1 - (1 - progress) ** 2);
+        ctx.globalAlpha = 0.48 * (1 - progress) ** 2;
+        ctx.beginPath();
+        ctx.ellipse(ripple.x, ripple.y, spread, spread * 0.37, -0.13, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       for (const drop of drops) {
         const dx = drop.x - cursor.x;
@@ -134,7 +175,13 @@ export function InteractiveRain() {
       frame = 0;
       lastFrame = 0;
       if (visible && !document.hidden && !motion.matches) frame = requestAnimationFrame(draw);
-      else ctx.clearRect(0, 0, width, height);
+      else {
+        cursor.active = false;
+        cursor.strength = 0;
+        ripples.length = 0;
+        spray.length = 0;
+        ctx.clearRect(0, 0, width, height);
+      }
     };
 
     const resizeObserver = new ResizeObserver(resize);
@@ -147,6 +194,8 @@ export function InteractiveRain() {
     resizeObserver.observe(canvas);
     intersectionObserver.observe(scene);
     scene.addEventListener("pointermove", followPointer, { passive: true });
+    scene.addEventListener("pointerdown", followPointer, { passive: true });
+    scene.addEventListener("pointerup", releaseTouch);
     scene.addEventListener("pointerleave", releasePointer);
     scene.addEventListener("pointercancel", releasePointer);
     document.addEventListener("visibilitychange", updatePlayback);
@@ -158,6 +207,8 @@ export function InteractiveRain() {
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       scene.removeEventListener("pointermove", followPointer);
+      scene.removeEventListener("pointerdown", followPointer);
+      scene.removeEventListener("pointerup", releaseTouch);
       scene.removeEventListener("pointerleave", releasePointer);
       scene.removeEventListener("pointercancel", releasePointer);
       document.removeEventListener("visibilitychange", updatePlayback);
