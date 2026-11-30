@@ -6,6 +6,8 @@ The backend uses Express, MongoDB, and JWT bearer sessions. See the [project REA
 
 Use `OTP_PROVIDER=mock` for local development. The API returns a random test code in this mode. Deploy with `NODE_ENV=production`, `OTP_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM` set to your Twilio account credentials and SMS sender number. Production rejects mock delivery. Enter phone numbers with their country code. Codes expire after five minutes and allow up to five verification attempts.
 
+To use Twilio Verify, set `OTP_PROVIDER=twilio-verify`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_VERIFY_SERVICE_SID`. Twilio manages code generation and checking. The trial service accepts verified test numbers.
+
 ## Booking and tracking
 
 A new ride is requested until an online driver with the matching vehicle tier accepts it. The driver dashboard shows pickups within 10 km of the driver's latest position. Keep the dashboard open and enable location access to share position updates. A rider's ride page polls the API for the ride status and the assigned driver's latest position. The booking estimate and stored fare use the same server rates in INR.

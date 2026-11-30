@@ -4,7 +4,9 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import User from "../models/User.js";
 import Wallet from "../models/Wallet.js";
-import { generateOtp, mockOtpEnabled, sendOtp } from "../lib/otp.js";
+import {
+  checkTwilioVerification, generateOtp, mockOtpEnabled, sendOtp, startTwilioVerification, usesTwilioVerify,
+} from "../lib/otp.js";
 import { signToken, requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/error.js";
 import { validate } from "../middleware/validate.js";
@@ -28,13 +30,18 @@ function publicUser(user) {
 
 const requestOtpHandler = asyncHandler(async (req, res) => {
   const { phone } = req.body;
-  const code = generateOtp();
-  const otpHash = await bcrypt.hash(code, 8);
+  const managed = usesTwilioVerify();
+  const code = managed ? null : generateOtp();
+  const otpHash = code ? await bcrypt.hash(code, 8) : null;
   const now = Date.now();
+  const requestedAt = new Date(now);
   try {
     await User.findOneAndUpdate(
       { phone, otpRequestedAt: { $not: { $gt: new Date(now - otpCooldownMs) } } },
-      { phone, otpHash, otpExpiresAt: new Date(now + otpLifetimeMs), otpRequestedAt: new Date(now), otpAttempts: 0 },
+      {
+        phone, otpHash, otpVerificationSid: null, otpExpiresAt: new Date(now + otpLifetimeMs),
+        otpRequestedAt: requestedAt, otpAttempts: 0,
+      },
       { upsert: true }
     );
   } catch (err) {
@@ -43,9 +50,17 @@ const requestOtpHandler = asyncHandler(async (req, res) => {
   }
 
   try {
-    await sendOtp(phone, code);
+    if (managed) {
+      const otpVerificationSid = await startTwilioVerification(phone);
+      await User.updateOne({ phone, otpRequestedAt: requestedAt }, { otpVerificationSid });
+    } else {
+      await sendOtp(phone, code);
+    }
   } catch (err) {
-    await User.updateOne({ phone, otpHash }, { otpHash: null, otpExpiresAt: null, otpRequestedAt: null });
+    await User.updateOne(
+      { phone, otpRequestedAt: requestedAt },
+      { otpHash: null, otpVerificationSid: null, otpExpiresAt: null, otpRequestedAt: null }
+    );
     throw err;
   }
   res.json({ ok: true, ...(mockOtpEnabled() && { devCode: code }) });
@@ -53,10 +68,11 @@ const requestOtpHandler = asyncHandler(async (req, res) => {
 
 const verifyOtpHandler = asyncHandler(async (req, res) => {
   const { phone, code } = req.body;
+  const managed = usesTwilioVerify();
   const user = await User.findOneAndUpdate(
     {
       phone,
-      otpHash: { $ne: null },
+      ...(managed ? { otpVerificationSid: { $ne: null } } : { otpHash: { $ne: null } }),
       otpExpiresAt: { $gt: new Date() },
       otpRequestedAt: { $type: "date" },
       otpAttempts: { $lt: maxOtpAttempts },
@@ -65,13 +81,16 @@ const verifyOtpHandler = asyncHandler(async (req, res) => {
     { new: true }
   );
   if (!user) return res.status(400).json({ error: "Request a new code." });
-  if (!(await bcrypt.compare(code, user.otpHash))) {
+  const codeIsValid = managed
+    ? await checkTwilioVerification(phone, code)
+    : await bcrypt.compare(code, user.otpHash);
+  if (!codeIsValid) {
     return res.status(400).json({ error: "Invalid code." });
   }
 
   const consumed = await User.findOneAndUpdate(
-    { _id: user._id, otpHash: user.otpHash, otpExpiresAt: { $gt: new Date() } },
-    { otpHash: null, otpExpiresAt: null, lastLoginAt: new Date() },
+    { _id: user._id, otpRequestedAt: user.otpRequestedAt, otpExpiresAt: { $gt: new Date() } },
+    { otpHash: null, otpVerificationSid: null, otpExpiresAt: null, lastLoginAt: new Date() },
     { new: true }
   );
   if (!consumed) return res.status(400).json({ error: "Request a new code." });

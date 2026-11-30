@@ -7,6 +7,7 @@ const UserSchema = new mongoose.Schema(
     email: { type: String, default: "" },
     avatarUrl: { type: String, default: "" },
     role: { type: String, enum: ["rider", "driver"], default: "rider" },
+    otpVerificationSid: { type: String, default: null, select: false },
     otpHash: { type: String, default: null },
     otpRequestedAt: { type: Date, default: null },
     otpAttempts: { type: Number, default: 0 },
