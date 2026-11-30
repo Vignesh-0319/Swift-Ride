@@ -7,7 +7,7 @@ import { validate } from "../middleware/validate.js";
 const router = Router();
 
 router.get("/", requireAuth, async (req, res) => {
-  const user = await User.findById(req.user.sub).select("-otpHash -otpExpiresAt");
+  const user = await User.findById(req.user.sub).select("-otpHash -otpExpiresAt -otpRequestedAt -otpAttempts");
   res.json({ user });
 });
 
@@ -19,7 +19,7 @@ const updateSchema = z.object({
 
 router.patch("/", requireAuth, validate(updateSchema), async (req, res) => {
   const user = await User.findByIdAndUpdate(req.user.sub, req.body, { new: true })
-    .select("-otpHash -otpExpiresAt");
+    .select("-otpHash -otpExpiresAt -otpRequestedAt -otpAttempts");
   res.json({ user });
 });
 

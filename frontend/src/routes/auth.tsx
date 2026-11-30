@@ -1,60 +1,76 @@
-import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import { useAuth } from "@/contexts/AuthContext";
+import { useState, type FormEvent } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useAuth, type User } from "@/contexts/AuthContext";
+import { apiRequest, ApiError } from "@/lib/api";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
-export function AuthPage() {
-  const { setUser } = useAuth();
+export const Route = createFileRoute("/auth")({ component: AuthPage });
+
+function AuthPage() {
+  const { login } = useAuth();
   const navigate = useNavigate();
-  const [step, setStep] = useState<"phone" | "code">("phone");
   const [phone, setPhone] = useState("");
+  const [devCode, setDevCode] = useState<string>();
   const [loading, setLoading] = useState(false);
 
-  const handleRequest = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const phoneVal = new FormData(e.currentTarget).get("phone") as string;
+  const handleRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const phoneNumber = String(new FormData(event.currentTarget).get("phone")).trim();
     setLoading(true);
-    const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone: phoneVal }),
-    });
-    if (res.ok) { setPhone(phoneVal); setStep("code"); }
-    else toast.error("Failed to send OTP");
-    setLoading(false);
+    try {
+      const result = await apiRequest<{ devCode?: string }>("/auth/request-otp", {
+        method: "POST",
+        json: { phone: phoneNumber },
+      });
+      setDevCode(result.devCode);
+      setPhone(phoneNumber);
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Could not send a code.");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleVerify = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const code = new FormData(e.currentTarget).get("code") as string;
+  const handleVerify = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const code = String(new FormData(event.currentTarget).get("code")).trim();
     setLoading(true);
-    const res = await fetch(`${import.meta.env.VITE_API_URL}/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone, code }),
-    });
-    if (res.ok) {
-      const { user } = await res.json();
-      setUser(user);
-      navigate({ to: "/book" });
-    } else toast.error("Invalid code");
-    setLoading(false);
+    try {
+      const { user, token } = await apiRequest<{ user: User; token: string }>("/auth/verify-otp", {
+        method: "POST",
+        json: { phone, code },
+      });
+      login(user, token);
+      await navigate({ to: user.role === "driver" ? "/driver" : "/book" });
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Could not verify the code.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <Card className="max-w-md mx-auto mt-20 p-6">
-      {step === "phone" ? (
+    <Card className="mx-auto mt-20 max-w-md p-6">
+      <h1 className="mb-4 text-xl font-semibold">Sign in to SwiftRide</h1>
+      {!phone ? (
         <form onSubmit={handleRequest} className="space-y-4">
-          <Input name="phone" placeholder="Phone Number" required />
-          <Button className="w-full" disabled={loading}>Send OTP</Button>
+          <Label htmlFor="phone">Phone number with country code</Label>
+          <Input id="phone" name="phone" type="tel" autoComplete="tel" required />
+          <Button className="w-full" disabled={loading}>{loading ? "Sending…" : "Send code"}</Button>
         </form>
       ) : (
         <form onSubmit={handleVerify} className="space-y-4">
-          <Input name="code" placeholder="Enter 6-digit Code" required />
-          <Button className="w-full" disabled={loading}>Verify</Button>
+          <Label htmlFor="code">Verification code</Label>
+          <Input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
+          {devCode && <p className="text-sm text-muted-foreground">Local test code {devCode}</p>}
+          <Button className="w-full" disabled={loading}>{loading ? "Verifying…" : "Verify"}</Button>
+          <Button type="button" variant="ghost" className="w-full" disabled={loading} onClick={() => setPhone("")}>
+            Use a different number or request a new code
+          </Button>
         </form>
       )}
     </Card>

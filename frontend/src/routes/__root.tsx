@@ -10,7 +10,7 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "SwiftRide — Ride Booking Platform" },
-      { name: "description", content: "Production-grade ride booking platform with live driver tracking, geospatial matching, fare estimation and real-time updates." },
+      { name: "description", content: "Ride booking with fare estimates, nearby driver matching, and driver location updates." },
       { property: "og:title", content: "SwiftRide — Ride Booking Platform" },
       { property: "og:description", content: "Final evaluation showcase: full-stack ride booking with integrated maps and live tracking." },
       { property: "og:type", content: "website" },

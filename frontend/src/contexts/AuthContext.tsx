@@ -1,106 +1,83 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { apiRequest, ApiError, readAuthToken } from "@/lib/api";
 
-const API_BASE = import.meta.env.VITE_API_URL || "https://swift-ride-b.onrender.com";
-
-type User = {
+export type User = {
   id: string;
-  phone?: string;
-  email?: string;
+  phone: string;
+  name: string;
+  email: string;
+  role: "rider" | "driver";
 };
 
 type Profile = {
   id: string;
-  display_name?: string | null;
-  role?: "rider" | "driver";
+  display_name: string;
+  role: User["role"];
 };
 
 type Ctx = {
   user: User | null;
   profile: Profile | null;
   loading: boolean;
-  setUser: (user: User | null) => void;
-  login: (userData: User, profileData: Profile, token: string) => void;
+  login: (user: User, token: string) => void;
   signOut: () => void;
 };
 
 const AuthCtx = createContext<Ctx | undefined>(undefined);
 
+function clearSession() {
+  localStorage.removeItem("token");
+  localStorage.removeItem("user");
+  localStorage.removeItem("profile");
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // 🔄 Hydrate session from localStorage when the app loads
   useEffect(() => {
-    const initializeAuth = async () => {
-      const token = localStorage.getItem("token");
-      const savedUser = localStorage.getItem("user");
-      const savedProfile = localStorage.getItem("profile");
-
-      if (token && savedUser && savedProfile) {
-        try {
-          setUser(JSON.parse(savedUser));
-          setProfile(JSON.parse(savedProfile));
-
-          // Optional: Silently verify token freshness with backend
-          const res = await fetch(`${API_BASE}/api/auth/me`, {
-            headers: { "Authorization": `Bearer ${token}` },
-          });
-          
-          if (!res.ok) {
-            // If token has expired, clean up storage
-            localStorage.removeItem("token");
-            localStorage.removeItem("user");
-            localStorage.removeItem("profile");
-            setUser(null);
-            setProfile(null);
-          }
-        } catch (err) {
-          console.warn("Backend handshake offline, falling back to cached local storage session.");
-        }
-      }
+    const token = readAuthToken();
+    if (!token) {
       setLoading(false);
-    };
-
-    initializeAuth();
+      return;
+    }
+    const controller = new AbortController();
+    apiRequest<{ user: User }>("/auth/me", { signal: controller.signal })
+      .then(({ user }) => {
+        if (!controller.signal.aborted && readAuthToken() === token) setUser(user);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted && readAuthToken() === token &&
+            error instanceof ApiError && error.status === 401) {
+          clearSession();
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
   }, []);
 
-  // 🔑 Log in user, store profile state, and persist JWT token
-  const login = (userData: User, profileData: Profile, token: string) => {
+  const login = (user: User, token: string) => {
     localStorage.setItem("token", token);
-    localStorage.setItem("user", JSON.stringify(userData));
-    localStorage.setItem("profile", JSON.stringify(profileData));
-    setUser(userData);
-    setProfile(profileData);
+    setUser(user);
   };
 
-  // 🚪 Clear out storage on logout
   const signOut = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    localStorage.removeItem("profile");
+    clearSession();
     setUser(null);
-    setProfile(null);
   };
 
+  const profile = user ? { id: user.id, display_name: user.name, role: user.role } : null;
   return (
-    <AuthCtx.Provider
-      value={{
-        user,
-        profile,
-        loading,
-        setUser,
-        login,
-        signOut,
-      }}
-    >
+    <AuthCtx.Provider value={{ user, profile, loading, login, signOut }}>
       {children}
     </AuthCtx.Provider>
   );
 }
 
-export const useAuth = () => {
+export function useAuth() {
   const ctx = useContext(AuthCtx);
   if (!ctx) throw new Error("useAuth must be inside AuthProvider");
   return ctx;
-};
+}

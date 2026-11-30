@@ -1,38 +1,34 @@
-# SwiftRide — Full Stack Bundle
+# SwiftRide
 
-Two independent apps:
-
-```
-swiftride-bundle/
-├── frontend/   # React + TanStack Start (the M·E·R·N "R")
-└── backend/    # Express + MongoDB + JWT + Socket.IO (the M·E·N)
-```
+The React and TanStack Start frontend lives in `frontend/`. The Express and MongoDB API lives in `backend/`.
 
 ## Run locally
 
-### 1. Backend
+Start MongoDB or use a test MongoDB Atlas database. In one terminal:
+
 ```bash
 cd backend
-cp .env.example .env        # fill MONGO_URI (Atlas) + JWT_SECRET
-npm install
-npm run seed                # optional demo drivers
-npm run dev                 # http://localhost:4000
+cp .env.example .env
+npm ci
+npm run dev
 ```
 
-### 2. Frontend
+Set `MONGO_URI` and `JWT_SECRET` in `backend/.env`. The sample sets `OTP_PROVIDER=mock`, which displays a randomly generated test code in the sign-in form during local development.
+
+In a second terminal:
+
 ```bash
 cd frontend
-bun install                 # or: npm install
-bun run dev                 # http://localhost:5173
+npm ci
+npm run dev
 ```
 
-Point the frontend at the backend by adding to `frontend/.env`:
-```
-VITE_API_URL=http://localhost:4000
-```
+Open http://localhost:5173. The development frontend uses http://localhost:4000 by default. If your API uses a different address, set `VITE_API_URL` to that origin in `frontend/.env` before starting Vite.
 
 ## Deploy
-- **Backend** → Render / Railway / Fly + MongoDB Atlas
-- **Frontend** → Vercel / Netlify / Cloudflare Pages
 
-See `backend/README.md` for the full API reference.
+Deploy the backend as a Node web service and set `MONGO_URI`, `JWT_SECRET`, `CLIENT_ORIGIN`, and the Twilio settings in the [backend guide](backend/README.md). Set `VITE_API_URL` in the frontend build environment to the backend origin. Check the backend at `/health` before building the frontend.
+
+### Vercel
+
+Import the repository at its root. Vercel Services (Beta) builds the frontend and API together and routes `/api/*` to Express. In the Vercel project, configure `MONGO_URI`, `JWT_SECRET`, and the production Twilio settings as server environment variables. The frontend uses the deployment's same-origin API by default. Check `/api/health` and `/auth` on the deployed URL.

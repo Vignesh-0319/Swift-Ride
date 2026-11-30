@@ -3,13 +3,10 @@ import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
 import rateLimit from "express-rate-limit";
-import http from "http";
-import { Server as SocketServer } from "socket.io";
-import jwt from "jsonwebtoken";
 
 import { env } from "./env.js";
 import { connectDB } from "./db.js";
-import { notFound, errorHandler } from "./middleware/error.js";
+import { asyncHandler, notFound, errorHandler } from "./middleware/error.js";
 
 import authRoutes from "./routes/auth.js";
 import profileRoutes from "./routes/profile.js";
@@ -31,38 +28,29 @@ app.use(
 app.use(express.json({ limit: "1mb" }));
 app.use(morgan("dev"));
 
-// UPDATED: Global rate limiter now covers the root path
-app.use("/", rateLimit({ windowMs: 60000, max: 120 }));
+app.use(rateLimit({ windowMs: 60000, max: 120 }));
 
-// UPDATED: Health check route now at /health
-app.get("/health", (_req, res) =>
+app.use(asyncHandler(async (_req, res, next) => {
+  try {
+    await connectDB();
+  } catch {
+    return res.status(503).json({ error: "Database unavailable" });
+  }
+  next();
+}));
+
+app.get(["/health", "/api/health"], (_req, res) =>
   res.json({ ok: true, service: "swiftride-api" })
 );
 
-// UPDATED: Routes mounted directly on the root
-app.use("/auth", authRoutes);
-app.use("/profile", profileRoutes);
-app.use("/rides", rideRoutes);
-app.use("/drivers", driverRoutes);
-app.use("/wallet", walletRoutes);
-app.use("/support", supportRoutes);
+app.use(["/auth", "/api/auth"], authRoutes);
+app.use(["/profile", "/api/profile"], profileRoutes);
+app.use(["/rides", "/api/rides"], rideRoutes);
+app.use(["/drivers", "/api/drivers"], driverRoutes);
+app.use(["/wallet", "/api/wallet"], walletRoutes);
+app.use(["/support", "/api/support"], supportRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
 
-const server = http.createServer(app);
-
-// Initialize DB and Start Server
-connectDB().then(() => {
-  server.listen(env.PORT, () => {
-    console.log(`[server] running on port ${env.PORT}`);
-  });
-});
-
-const io = new SocketServer(server, {
-  cors: {
-    origin: env.CLIENT_ORIGIN === "*" ? true : env.CLIENT_ORIGIN.split(","),
-  },
-});
-
-// ... Keep your existing io.use and io.on logic below ...
+export default app;
