@@ -202,6 +202,8 @@
 }
 
 .ride-intro__line--gold > span {
+  padding-bottom: .19em;
+  margin-bottom: -.19em;
   color: #ffcd78;
   background: linear-gradient(155deg, #fff1d2 3%, #ffcf7e 50%, #f9af4e 96%);
   background-clip: text;
