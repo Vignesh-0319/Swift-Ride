@@ -6,7 +6,7 @@ import rateLimit from "express-rate-limit";
 
 import { env } from "./env.js";
 import { connectDB } from "./db.js";
-import { notFound, errorHandler } from "./middleware/error.js";
+import { asyncHandler, notFound, errorHandler } from "./middleware/error.js";
 
 import authRoutes from "./routes/auth.js";
 import profileRoutes from "./routes/profile.js";
@@ -30,6 +30,15 @@ app.use(morgan("dev"));
 
 app.use(rateLimit({ windowMs: 60000, max: 120 }));
 
+app.use(asyncHandler(async (_req, res, next) => {
+  try {
+    await connectDB();
+  } catch {
+    return res.status(503).json({ error: "Database unavailable" });
+  }
+  next();
+}));
+
 app.get(["/health", "/api/health"], (_req, res) =>
   res.json({ ok: true, service: "swiftride-api" })
 );
@@ -44,9 +53,4 @@ app.use(["/support", "/api/support"], supportRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-connectDB().then(() => {
-  app.listen(env.PORT, () => console.log(`[server] running on port ${env.PORT}`));
-}).catch((err) => {
-  console.error("[server] Database connection failed", err.message);
-  process.exitCode = 1;
-});
+export default app;

@@ -28,3 +28,7 @@ Open http://localhost:5173. The development frontend uses http://localhost:4000 
 ## Deploy
 
 Deploy the backend as a Node web service and set `MONGO_URI`, `JWT_SECRET`, `CLIENT_ORIGIN`, and the Twilio settings in the [backend guide](backend/README.md). Set `VITE_API_URL` in the frontend build environment to the backend origin. Check the backend at `/health` before building the frontend.
+
+### Vercel
+
+Import the repository at its root. Vercel Services (Beta) builds the frontend and API together and routes `/api/*` to Express. In the Vercel project, configure `MONGO_URI`, `JWT_SECRET`, and the production Twilio settings as server environment variables. The frontend uses the deployment's same-origin API by default. Check `/api/health` and `/auth` on the deployed URL.

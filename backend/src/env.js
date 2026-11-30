@@ -1,13 +1,5 @@
 import "dotenv/config";
 
-const required = ["MONGO_URI", "JWT_SECRET"];
-for (const k of required) {
-  if (!process.env[k]) {
-    console.error(`[env] Missing required env var: ${k}`);
-    process.exit(1);
-  }
-}
-
 export const env = {
   PORT: Number(process.env.PORT || 4000),
   MONGO_URI: process.env.MONGO_URI,
