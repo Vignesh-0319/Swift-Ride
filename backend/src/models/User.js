@@ -2,7 +2,9 @@ import mongoose from "mongoose";
 
 const UserSchema = new mongoose.Schema(
   {
-    phone: { type: String, required: true, unique: true, index: true },
+    phone: { type: String },
+    loginEmail: { type: String },
+    passwordHash: { type: String, select: false },
     name: { type: String, default: "" },
     email: { type: String, default: "" },
     avatarUrl: { type: String, default: "" },
@@ -16,5 +18,8 @@ const UserSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+UserSchema.index({ phone: 1 }, { name: "phone_unique_sparse", unique: true, sparse: true });
+UserSchema.index({ loginEmail: 1 }, { name: "login_email_unique", unique: true, sparse: true });
 
 export default mongoose.model("User", UserSchema);

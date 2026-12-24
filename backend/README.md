@@ -2,17 +2,25 @@
 
 The backend uses Express, MongoDB, and JWT bearer sessions. See the [project README](../README.md) for local setup.
 
-## Phone verification
+## Email and password sign-in
 
-Use `OTP_PROVIDER=mock` for local development. The API returns a random test code in this mode. Deploy with `NODE_ENV=production`, `OTP_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM` set to your Twilio account credentials and SMS sender number. Production rejects mock delivery. Enter phone numbers with their country code. Codes expire after five minutes and allow up to five verification attempts.
+New riders sign up with a name, email and password and can sign in without any delivery service. Email is normalized to lowercase and used as a login identifier; this demo does **not** verify email ownership or provide password-reset emails. It must not treat the entered email as a verified contact. Passwords require at least 12 characters and at most 72 UTF-8 bytes, are bcrypt-hashed, and are excluded from profile and session responses. The API applies per-instance request rate limits; use a distributed limit and verified email/recovery before operating a production consumer service.
 
-To use Twilio Verify, set `OTP_PROVIDER=twilio-verify`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_VERIFY_SERVICE_SID`. Twilio manages code generation and checking. The trial service accepts verified test numbers.
+Existing phone accounts keep their user IDs, rides, role and wallet. While signed in, choose “Set up email” to attach credentials to that account. If signed out, use the legacy phone-account migration option while your SMS provider is available. An existing editable profile email is not an authentication credential and is never used to merge accounts. After adding email credentials, that account uses email/password only.
+
+On MongoDB 5+, the first email registration or link creates unique sparse indexes for the login email and real phone numbers, then retires only the previous non-sparse `phone_1` index. This allows multiple email-only accounts without changing existing data or relaxing phone uniqueness. Test this against a disposable copy of the database before deploying; old SMS-only deployments sharing the same database should be retired. Never run seed scripts against a live database.
+
+Set `OTP_PROVIDER=mock` for optional local legacy-phone migration tests. In production, keep the current Twilio settings only if existing users still need to migrate. No Twilio credentials are required for email login.
+
+## Authentication tests
+
+Run `npm test` for normalization and password tests. To include the HTTP and database regression, start a disposable local MongoDB 5+ instance and run `SWIFTRIDE_TEST_MONGO_URI=mongodb://127.0.0.1:27017 npm test`. The test creates and deletes its own uniquely named local database; it never uses `MONGO_URI` or touches a deployment.
 
 ## Booking and tracking
 
 A new ride is requested until an online driver with the matching vehicle tier accepts it. The driver dashboard shows pickups within 10 km of the driver's latest position. Keep the dashboard open and enable location access to share position updates. A rider's ride page polls the API for the ride status and the assigned driver's latest position. The booking estimate and stored fare use the same server rates in INR.
 
-To try a driver account locally, provision a user with `role: "driver"` in your test database. The optional demo seed replaces driver records in the configured database and is intended only for a disposable local database. The sample driver locations start in New York City. Sign in with a driver account and enable location sharing to publish the browser's location.
+To try a driver account locally, register with email and then have an administrator set `role: "driver"` in your disposable test database. The optional demo seed replaces driver records in the configured database and is intended only for a disposable local database. The sample driver locations start in New York City. Sign in with a driver account and enable location sharing to publish the browser's location.
 
 ## API
 
@@ -21,8 +29,11 @@ The paths below are the ones used by the frontend. Existing clients can also use
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | GET | `/health` | Public | API health |
-| POST | `/auth/request-otp` | Public | Send a verification code |
-| POST | `/auth/verify-otp` | Public | Verify a code and return a user and token |
+| POST | `/auth/register` | Public | Create a new email/password rider account |
+| POST | `/auth/login` | Public | Sign in with email and password |
+| POST | `/auth/link-email` | Signed in | Add email credentials to an existing phone account |
+| POST | `/auth/request-otp` | Public | Legacy account migration only |
+| POST | `/auth/verify-otp` | Public | Verify an existing phone account |
 | GET | `/auth/me` | Signed in | Restore the current user |
 | GET, PATCH | `/profile` | Signed in | Read or update your profile |
 | POST | `/rides/estimate` | Signed in | Quote distance and fare |

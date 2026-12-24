@@ -38,6 +38,9 @@ export function Navbar() {
           )}
           {user && (
             <>
+              {!user.loginEmail && user.phone && loc.pathname !== "/auth" && (
+                <Button variant="outline" size="sm" onClick={() => navigate({ to: "/auth" })}>Set up email</Button>
+              )}
               <span className="hidden text-sm text-muted-foreground sm:inline">
                 {profile?.display_name} <span className="text-xs">({profile?.role})</span>
               </span>

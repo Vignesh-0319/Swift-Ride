@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Set `MONGO_URI` and `JWT_SECRET` in `backend/.env`. The sample sets `OTP_PROVIDER=mock`, which displays a randomly generated test code in the sign-in form during local development.
+Set `MONGO_URI` and `JWT_SECRET` in `backend/.env`. Use the email and password form to create an account or sign in. No SMS or email-delivery service is needed for new accounts. Existing phone-only accounts can set up email from a signed-in session, or use their legacy phone verification while it is available.
 
 In a second terminal:
 
@@ -27,8 +27,8 @@ Open http://localhost:5173. The development frontend uses http://localhost:4000 
 
 ## Deploy
 
-Deploy the backend as a Node web service and set `MONGO_URI`, `JWT_SECRET`, `CLIENT_ORIGIN`, and the Twilio settings in the [backend guide](backend/README.md). Set `VITE_API_URL` in the frontend build environment to the backend origin. Check the backend at `/health` before building the frontend.
+Deploy the backend as a Node web service and set `MONGO_URI`, `JWT_SECRET`, `CLIENT_ORIGIN`, and optional legacy phone migration settings in the [backend guide](backend/README.md). Set `VITE_API_URL` in the frontend build environment to the backend origin. Check the backend at `/health` before building the frontend.
 
 ### Vercel
 
-Import the repository at its root. Vercel Services (Beta) builds the frontend and API together and routes `/api/*` to Express. In the Vercel project, configure `MONGO_URI`, `JWT_SECRET`, and the production Twilio settings as server environment variables. The frontend uses the deployment's same-origin API by default. Check `/api/health` and `/auth` on the deployed URL.
+Import the repository at its root. Vercel Services (Beta) builds the frontend and API together and routes `/api/*` to Express. In the Vercel project, configure `MONGO_URI`, `JWT_SECRET`, as server environment variables. Twilio is optional for legacy phone migration only. The frontend uses the deployment's same-origin API by default. Check `/api/health` and `/auth` on the deployed URL.
