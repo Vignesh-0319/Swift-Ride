@@ -6,6 +6,7 @@ export type User = {
   phone: string;
   name: string;
   email: string;
+  loginEmail?: string;
   role: "rider" | "driver";
 };
 

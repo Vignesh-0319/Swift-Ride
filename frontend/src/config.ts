@@ -1,4 +1,4 @@
-const defaultApiUrl = import.meta.env.DEV ? "http://localhost:4000" : "https://swift-ride-b.onrender.com";
+const defaultApiUrl = import.meta.env.DEV ? "http://localhost:4000" : "/api";
 
 const configuredUrl = (import.meta.env.VITE_API_URL?.trim() || defaultApiUrl).replace(/\/+$/, "");
 
